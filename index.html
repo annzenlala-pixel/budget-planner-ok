@@ -87,6 +87,7 @@ footer{text-align:center;font-size:14px;margin-top:40px}
 .wf{display:grid;gap:10px}.wf input{font:inherit;font-size:17px;width:100%;box-sizing:border-box;min-height:44px;border:3px solid var(--ink);border-radius:24px;padding:8px 14px;background:var(--paper);color:var(--ink)}.wf input:focus-visible,.wc input:focus-visible,.wc button:focus-visible{outline:3px solid var(--coral);outline-offset:2px}.wcards{display:grid;gap:12px}.wc{padding:14px;display:grid;gap:8px}.wc h3{margin:0;font-size:18px}.wc .wline{font-size:15px}.wc .wrow{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}.wc input{font:inherit;font-size:16px;min-height:44px;border:3px solid var(--ink);border-radius:24px;padding:6px 12px;background:var(--paper);color:var(--ink);width:100%;box-sizing:border-box}.wc button{font:inherit;font-size:15px;min-height:44px;padding:6px 14px;border:3px solid var(--ink);border-radius:24px;background:var(--yellow);color:var(--ink);box-shadow:0 4px 0 var(--ink);cursor:pointer}.wc button.del{background:var(--paper);box-shadow:none}.wc .done{background:var(--green)}.wc .warn{color:var(--ink);background:var(--coral);border-radius:14px;padding:4px 10px;display:inline-block}
 .whead{display:flex;justify-content:space-between;align-items:center;gap:10px}.whead .wtitle{margin:0;font-size:18px;min-width:0;overflow-wrap:anywhere}.wc .wedit{flex:0 0 auto;min-height:44px;padding:6px 14px;border:3px solid var(--ink);border-radius:999px;background:var(--paper);color:var(--ink);font:inherit;font-size:15px;box-shadow:0 4px 0 var(--ink);cursor:pointer;white-space:nowrap}.wc .wedit:focus-visible,.wc .wtitle:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
 .flog{margin-top:10px}.flog summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:bold;font-size:16px}.flrow{display:grid;grid-template-columns:auto 1fr auto auto;gap:8px;font-size:14px;align-items:center;padding:8px 0;border-bottom:2px dashed var(--ink)}.flnote{font-size:13px;padding:2px 0 6px;opacity:.8}#fmore{margin-top:8px;min-height:44px;width:100%}
+.conf{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:60}.conf i{position:absolute;top:-16px;width:10px;height:14px;border:2px solid var(--ink);border-radius:3px;animation:cfall 2.6s cubic-bezier(.3,.6,.5,1) forwards}@keyframes cfall{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(110vh) rotate(720deg)}}.ctoast{position:fixed;left:50%;top:18%;transform:translateX(-50%);width:max-content;max-width:88vw;padding:12px 18px;background:var(--paper);color:var(--ink);border:3px solid var(--ink);border-radius:24px;box-shadow:0 5px 0 var(--ink);z-index:61;font-size:17px;line-height:1.5;text-align:center;pointer-events:none}@media (prefers-reduced-motion: reduce){.conf{display:none}}
 </style>
 </head>
 <body>
@@ -208,6 +209,7 @@ _dirty:()=>dirty,_pending:pendingCount}})();
 </section>
 <section id="wish">
 <h2>⭐ 願望清單</h2>
+<details class="flog" id="mailbox"><summary>📮 信箱（<span id="mcount">0</span>）</summary><div id="mlist"></div></details>
 <div class="box calc wf" role="group" aria-labelledby="wformT">
 <h3 id="wformT" style="margin:0;font-size:18px">新增一個願望</h3>
 <div class="fld"><label for="wname">願望名稱</label><input id="wname" type="text" maxlength="30" placeholder="例如：換手機"></div>
@@ -343,7 +345,7 @@ $('vsave').addEventListener('click',()=>{
  c[sm]=1;fcrSet(c);vdirty=false;vrender();
 });
 $('fmore').addEventListener('click',()=>{flogShow+=10;flogRender()});
-$('clear').addEventListener('click',()=>{if(!confirm('確定清空全部資料？若已登入，雲端資料也會一併清除。'))return;KEEP.concat('vin','last','sgoal','ssaved').forEach(i=>$(i).value='');cur=null;vdirty=false;$('vreason').value='';Object.keys(MON).forEach(k=>delete MON[k]);document.querySelectorAll('#todoList input').forEach(c=>c.checked=false);try{LS.removeItem('fin_in');LS.removeItem(MK);LS.removeItem('fin_todo');LS.removeItem('fund_total');LS.removeItem('fund_cr');LS.removeItem('fund_log');LS.removeItem('need_note');LS.removeItem('fin_save');LS.removeItem('fin_wish')}catch(e){}WISH=[];renderWish();SV=null;nupdate();drawMons();$('result').textContent='先填好上方三個欄位，再輸入上個月收入，系統會自動判定燈號並更新所有金額。';refresh()});
+$('clear').addEventListener('click',()=>{if(!confirm('確定清空全部資料？若已登入，雲端資料也會一併清除。'))return;KEEP.concat('vin','last','sgoal','ssaved').forEach(i=>$(i).value='');cur=null;vdirty=false;$('vreason').value='';Object.keys(MON).forEach(k=>delete MON[k]);document.querySelectorAll('#todoList input').forEach(c=>c.checked=false);try{LS.removeItem('fin_in');LS.removeItem(MK);LS.removeItem('fin_todo');LS.removeItem('fund_total');LS.removeItem('fund_cr');LS.removeItem('fund_log');LS.removeItem('need_note');LS.removeItem('fin_save');LS.removeItem('fin_wish');LS.removeItem('fin_wish_done')}catch(e){}WISH=[];WDONE=[];renderWish();renderMailbox();SV=null;nupdate();drawMons();$('result').textContent='先填好上方三個欄位，再輸入上個月收入，系統會自動判定燈號並更新所有金額。';refresh()});
 try{const o=JSON.parse(LS.getItem('fin_in')||'null');if(o)KEEP.forEach(i=>{if(o[i]!=null)$(i).value=o[i]});if($('need').value==='')$('need').value=$('fixed').value;else $('fixed').value=$('need').value;}catch(e){}
 const items=['發薪日先扣除固定支出','檢視上個月收入所對應的燈號','自動轉帳儲蓄目標','檢查平準基金水位','將金額分配至不同帳戶'];
 $('todoList').innerHTML=items.map((t,i)=>`<li><label><input type="checkbox" id="c${i}"><span class="cb"></span><span class="txt">${t}</span></label></li>`).join('');
@@ -392,6 +394,9 @@ let WISH=[];
 const WK='fin_wish';
 try{const w=JSON.parse(LS.getItem(WK)||'[]');if(Array.isArray(w))WISH=w}catch(e){}
 function wsave(){LS.setItem(WK,JSON.stringify(WISH))}
+const WDK='fin_wish_done';let WDONE=[];
+try{const d=JSON.parse(LS.getItem(WDK)||'[]');if(Array.isArray(d))WDONE=d}catch(e){}
+function wdsave(){LS.setItem(WDK,JSON.stringify(WDONE))}
 function wmsg(t){$('wmsg').textContent=t}
 function wel(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function wmonths(d){if(!d)return null;const ms=new Date(d+'T23:59:59')-new Date();if(ms<0)return 0;return Math.max(1,Math.ceil(ms/864e5/30.44))}
@@ -448,10 +453,64 @@ function renderWish(){
   const inp=wel('input','');inp.type='number';inp.inputMode='numeric';inp.min='0';inp.placeholder='更新已存金額';inp.setAttribute('aria-label',w.name+' 已存金額');
   row.appendChild(inp);row.appendChild(wbtn('更新','up',i,''));
   card.appendChild(row);
+  card.appendChild(wbtn('✅ 完成','done',i,'wedit'));
   card.appendChild(wbtn('刪除此願望','del',i,'del'));
   box.appendChild(card);
  });
 }
+const CONGRATS=['太棒了，願望實現啦！🎉','你做到了，為自己的努力鼓掌 👏','又完成一個夢想，超厲害！✨','願望成真的感覺真好 🌟','一步一步走到這裡，真的好棒！🎈','這一刻值得慶祝，恭喜你！🥳','夢想變成現實，繼續加油 🌈','你的堅持有了結果，恭喜！🏆','每一次完成都是新的開始，讚！💫'];
+let lastCong=-1;
+function celebrate(name){
+ const reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ let k;do{k=Math.floor(Math.random()*CONGRATS.length)}while(k===lastCong&&CONGRATS.length>1);lastCong=k;
+ const msg='恭喜完成「'+name+'」！'+CONGRATS[k];
+ const toast=wel('div','ctoast',msg);toast.setAttribute('role','status');
+ document.body.appendChild(toast);setTimeout(()=>toast.remove(),3500);
+ if(!reduce){
+  const box=wel('div','conf');box.setAttribute('aria-hidden','true');
+  const cols=['var(--coral)','var(--yellow)','var(--sky)','var(--green)','#FFFCF6'];
+  for(let n=0;n<60;n++){
+   const p=wel('i','');
+   p.style.left=(Math.random()*100)+'%';
+   p.style.background=cols[n%cols.length];
+   p.style.animationDelay=(Math.random()*0.4)+'s';
+   p.style.animationDuration=(2.2+Math.random()*1.2)+'s';
+   box.appendChild(p);
+  }
+  document.body.appendChild(box);setTimeout(()=>box.remove(),4000);
+ }
+ return msg;
+}
+function renderMailbox(){
+ $('mcount').textContent=WDONE.length;
+ const box=$('mlist');box.textContent='';
+ if(!WDONE.length){box.appendChild(wel('p','result','信箱是空的，完成的願望會出現在這裡 📮'));return}
+ WDONE.forEach((r,i)=>{
+  const row=wel('div','box wc');
+  row.appendChild(wel('h3','wtitle',r.name));
+  const d=new Date(r.completedAt);
+  const ds=d.getFullYear()+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+String(d.getDate()).padStart(2,'0');
+  row.appendChild(wel('div','wline','完成日期 '+ds));
+  row.appendChild(wel('div','wline','目標 '+N(r.goal)+'　完成時已存 '+N(r.saved)));
+  const rb=wbtn('↩️ 還原到願望清單','restore',i,'wedit');
+  rb.setAttribute('aria-label','還原「'+r.name+'」到願望清單');
+  row.appendChild(rb);
+  box.appendChild(row);
+ });
+}
+$('mlist').addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b||b.dataset.act!=='restore')return;
+ const i=+b.dataset.i,r=WDONE[i];
+ if(!r){wmsg('找不到這筆紀錄，請重新整理');renderMailbox();return}
+ if(b.dataset.armed!=='1'){
+  b.dataset.armed='1';b.textContent='再按一次確認還原';
+  setTimeout(()=>{if(b.isConnected&&b.dataset.armed==='1'){b.dataset.armed='';b.textContent='↩️ 還原到願望清單'}},3000);
+  return;
+ }
+ const rest={name:r.name,goal:r.goal,saved:r.saved,date:r.date||null};
+ WDONE.splice(i,1);WISH.push(rest);
+ wdsave();wsave();wmsg('已將「'+rest.name+'」還原到願望清單 ↩️');renderWish();renderMailbox();
+});
 $('wadd').addEventListener('click',()=>{
  const name=$('wname').value.trim(),goal=num('wgoal'),sv=num('wsaved'),date=$('wdate').value;
  if(!name){wmsg('請輸入願望名稱喔 ⭐');return}
@@ -485,6 +544,12 @@ $('wlist').addEventListener('click',e=>{
    if(isNaN(v)||v<0){wmsg('請輸入不小於 0 的已存金額 ⭐');return}
    w.saved=v;wsave();wmsg('已更新「'+w.name+'」');renderWish();
    break;}
+  case 'done':{
+   const rec=Object.assign({},w,{completedAt:Date.now()});
+   WISH.splice(i,1);WDONE.unshift(rec);
+   if(wEdit!==null&&wEdit>i)wEdit=wEdit-1;
+   wsave();wdsave();wmsg(celebrate(w.name)+'（已放入信箱 📮）');renderWish();renderMailbox();
+   break;}
   case 'del':{
    if(b.dataset.armed!=='1'){
     b.dataset.armed='1';b.textContent='再按一次確認刪除';
@@ -496,7 +561,7 @@ $('wlist').addEventListener('click',e=>{
    break;}
  }
 });
-renderWish();
+renderWish();renderMailbox();
 if(MON[sm]!=null)pickMon(sm);else{drawMons();refresh()}
 </script>
 <script type="module">

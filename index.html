@@ -123,7 +123,7 @@ input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appear
       <div class="bd"><div class="row two cols"><span>月份（1–12）</span><span>金額</span></div><div id="reserve"></div>
         <button class="add" data-add="reserve">＋ 加一列</button>
         <button class="add reserve-clear" id="clearReserve" type="button">清除平準基金</button></div>
-      <div class="tot"><span>小計</span><span class="num" id="reserveTotal">0</span></div>
+      <div class="tot"><span id="reserveLabel">當月小計</span><span class="num" id="reserveTotal">0</span></div>
     </section>
     <section class="box piggy" aria-label="一般儲蓄存錢筒">
     <div class="hd">一般儲蓄存錢筒</div>
@@ -136,7 +136,7 @@ input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appear
   </div>
 
   <div class="result" id="result">結餘 0</div>
-  <p class="note">結餘 ＝ 收入 − 固定支出 − 預算分配 − 預存預算 − 平準基金</p>
+  <p class="note">結餘 ＝ 收入 − 固定支出 − 預算分配 − 預存預算 − 平準基金（僅當月）</p>
 <button class="clear" id="clearAll" type="button">清除全部</button>
 <button class="clear" id="fundReportOpen" type="button">查看平準基金每月累積</button>
 </main>
@@ -174,13 +174,23 @@ input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appear
     $(k).querySelectorAll("input").forEach(function(el){el.value=S[k][el.dataset.i][el.dataset.j]||"";});
   }
   function sum(k){return S[k].reduce(function(a,r){return a+num(r[1])},0)}
+  function sheetMonth(){
+    var t=String(S.name||"").trim(),m=null,d=t.match(/(\d{1,2})/);
+    if(d)m=+d[1];
+    else{
+      var map={"一":1,"二":2,"三":3,"四":4,"五":5,"六":6,"七":7,"八":8,"九":9,"十":10,"十一":11,"十二":12},c=t.match(/(十二|十一|十|[一二三四五六七八九])\s*月/);
+      if(c)m=map[c[1]];
+    }
+    return Number.isInteger(m)&&m>=1&&m<=12?m:currentMonthLabel;
+  }
+  function reserveForMonth(m){return S.reserve.reduce(function(a,r){return Number(r[0])===m?a+num(r[1]):a},0)}
   function calc(){
-    var inc=num(S.income),fx=sum("fixed"),reg=num(S.reg),al=sum("alloc"),sv=sum("save"),rv=sum("reserve");
+    var inc=num(S.income),fx=sum("fixed"),reg=num(S.reg),al=sum("alloc"),sv=sum("save"),sm=sheetMonth(),rv=reserveForMonth(sm);
     var avail=inc-fx-reg,left=avail-al-sv-rv;
     $("fixedTotal").textContent=fmt(fx);
     $("allocTotal").textContent=fmt(al);
     $("saveTotal").textContent=fmt(sv);
-    $("reserveTotal").textContent=fmt(rv);
+    $("reserveTotal").textContent=fmt(rv);$("reserveLabel").textContent=sm+" 月小計";
     var a=$("avail");a.textContent=fmt(avail);a.className="num "+(avail<0?"neg":"");
     var rs=$("result");
     rs.className="result"+(left<0?" bad":"");

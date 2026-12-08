@@ -127,7 +127,7 @@ input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appear
     </section>
     <section class="box piggy" aria-label="一般儲蓄存錢筒">
     <div class="hd">一般儲蓄存錢筒</div>
-    <div class="bd"><div class="piggy-total">累積存款 $ <span id="piggyTotal">0</span></div>
+    <div class="bd"><div class="piggy-total"><span id="piggyMonthLabel">當月</span> 月存入 $ <span id="piggyMonthTotal">0</span></div>
       <div class="row two"><input id="piggyAmount" type="number" inputmode="decimal" placeholder="存入金額（負數可扣除）" aria-label="存錢筒金額"><button class="add" id="piggyAdd" type="button">記錄金額</button></div>
       <div id="piggyLog" class="note">尚無存入紀錄</div>
       <button class="add reserve-clear" id="clearPiggy" type="button">清除存錢筒</button>
@@ -139,9 +139,11 @@ input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appear
   <p class="note">結餘 ＝ 收入 − 固定支出 − 預算分配 − 預存預算 − 平準基金（僅當月）− 存錢筒（僅當月存入）</p>
 <button class="clear" id="clearAll" type="button">清除全部</button>
 <button class="clear" id="fundReportOpen" type="button">查看平準基金每月累積</button>
+<button class="clear" id="piggyReportOpen" type="button">查看存錢筒紀錄</button>
 </main>
 
 <div class="overlay" id="fundOverlay" hidden><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="fundTitle"><h2 id="fundTitle">平準基金每月累積</h2><label for="fundCarry">截至去年的平準基金</label><input id="fundCarry" type="number" min="0" step="any" inputmode="decimal" placeholder="輸入去年底累積金額"><p class="note">每月金額會依平準基金欄位自動彙整。</p><div id="fundReport"></div><p class="result" id="fundGrandTotal"></p><div class="dialog-actions"><button class="clear" id="fundReportClose" type="button">關閉</button></div></section></div>
+<div class="overlay" id="piggyOverlay" hidden><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="piggyTitle"><h2 id="piggyTitle">存錢筒紀錄</h2><div id="piggyReport" class="note"></div><p class="result">累積存款 $ <span id="piggyReportTotal">0</span></p><div class="dialog-actions"><button class="clear" id="piggyReportClose" type="button">關閉</button></div></section></div>
 
 <script>
 (function(){
@@ -195,7 +197,7 @@ input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appear
   }
   function reserveForMonth(m){return S.reserve.reduce(function(a,r){return Number(r[0])===m?a+num(r[1]):a},0)}
   function calc(){
-    var inc=num(S.income),fx=sum("fixed"),reg=num(S.reg),al=sum("alloc"),sv=sum("save"),sm=sheetMonth(),rv=reserveForMonth(sm),pg=piggyForMonth(sm);
+    var inc=num(S.income),fx=sum("fixed"),reg=num(S.reg),al=sum("alloc"),sv=sum("save"),sm=sheetMonth(),rv=reserveForMonth(sm),pg=piggyForMonth(sm);$("piggyMonthTotal").textContent=fmt(pg);$("piggyMonthLabel").textContent=sm;
     var avail=inc-fx-reg,left=avail-al-sv-rv-pg;
     $("fixedTotal").textContent=fmt(fx);
     $("allocTotal").textContent=fmt(al);
@@ -250,6 +252,8 @@ input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appear
     }
     if(t.id==="fundReportOpen"){renderFundReport();$("fundOverlay").hidden=false;return;}
     if(t.id==="fundReportClose"||t.id==="fundOverlay"&&e.target===t){$("fundOverlay").hidden=true;return;}
+    if(t.id==="piggyReportOpen"){$("piggyOverlay").hidden=false;return;}
+    if(t.id==="piggyReportClose"||t.id==="piggyOverlay"&&e.target===t){$("piggyOverlay").hidden=true;return;}
     if(t.id==="piggyAdd"){
       var amount=num($("piggyAmount").value);if(!amount)return;
       var p={};try{p=JSON.parse(localStorage.getItem(PIGGY_KEY)||"{}")||{};}catch(e){}
@@ -271,7 +275,10 @@ input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appear
   document.addEventListener("focusout",function(e){var t=e.target;if(t.dataset&&t.dataset.k==="reserve"&&t.dataset.j==="0"&&(!Number.isInteger(Number(t.value))||Number(t.value)<1||Number(t.value)>12)){t.setCustomValidity("");t.value=S.reserve[t.dataset.i][0]||currentMonthLabel;}});
   function renderFundReport(){var h=fundHistory(),year=today.getFullYear(),rows=[],sumYear=0,carry=num(localStorage.getItem(FUND_CARRY_KEY)||0),field=$("fundCarry");if(document.activeElement!==field)field.value=carry||"";for(var m=1;m<=12;m++){var key=year+"-"+String(m).padStart(2,"0"),v=num(h[key]);sumYear+=v;rows.push("<tr><td>"+m+" 月</td><td>"+fmt(v)+"</td></tr>");}$("fundReport").innerHTML="<table><thead><tr><th>月份</th><th>平準金額</th></tr></thead><tbody>"+rows.join("")+"</tbody></table>";$("fundGrandTotal").textContent=year+" 年新增累積 $ "+fmt(sumYear)+"　｜　截至去年 $ "+fmt(carry)+"　｜　目前累計 $ "+fmt(carry+sumYear);}
   $("fundCarry").addEventListener("input",function(){var v=this.value===""?0:Number(this.value);if(!isFinite(v)||v<0)return;try{localStorage.setItem(FUND_CARRY_KEY,String(v));}catch(e){}renderFundReport();});
-  function renderPiggy(){var p={};try{p=JSON.parse(localStorage.getItem(PIGGY_KEY)||"{}")||{};}catch(e){}$("piggyTotal").textContent=fmt(+p.total||0);var logs=Array.isArray(p.logs)?p.logs:[];$("piggyLog").textContent=logs.length?logs.slice(0,5).map(function(r){return r.date+"　"+(r.amount>=0?"+":"")+fmt(r.amount)+"　餘額 "+fmt(r.total);}).join("\n"):"尚無存入紀錄";$("piggyLog").style.whiteSpace="pre-line";calc();}
+  function renderPiggy(){var p={};try{p=JSON.parse(localStorage.getItem(PIGGY_KEY)||"{}")||{};}catch(e){}var logs=Array.isArray(p.logs)?p.logs:[];$("piggyLog").textContent=logs.length?logs.slice(0,5).map(function(r){return r.date+"　"+(r.amount>=0?"+":"")+fmt(r.amount)+"　餘額 "+fmt(r.total);}).join("\n"):"尚無存入紀錄";$("piggyLog").style.whiteSpace="pre-line";
+    $("piggyReportTotal").textContent=fmt(+p.total||0);
+    $("piggyReport").textContent=logs.length?logs.map(function(r){return r.date+"　"+(r.amount>=0?"+":"")+fmt(r.amount)+"　餘額 "+fmt(r.total);}).join("\n"):"尚無存入紀錄";
+    $("piggyReport").style.whiteSpace="pre-line";calc();}
   renderFundReport();renderPiggy();
 })();
 </script>

@@ -136,7 +136,7 @@ input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appear
   </div>
 
   <div class="result" id="result">結餘 0</div>
-  <p class="note">結餘 ＝ 收入 − 固定支出 − 預算分配 − 預存預算 − 平準基金（僅當月）</p>
+  <p class="note">結餘 ＝ 收入 − 固定支出 − 預算分配 − 預存預算 − 平準基金（僅當月）− 存錢筒（僅當月存入）</p>
 <button class="clear" id="clearAll" type="button">清除全部</button>
 <button class="clear" id="fundReportOpen" type="button">查看平準基金每月累積</button>
 </main>
@@ -183,10 +183,20 @@ input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appear
     }
     return Number.isInteger(m)&&m>=1&&m<=12?m:currentMonthLabel;
   }
+  function piggyMonthOf(r){
+    if(Number.isInteger(r.month))return r.month;
+    var d=String(r.date||"").match(/\/(\d{1,2})\//);
+    return d?+d[1]:null;
+  }
+  function piggyForMonth(m){
+    var p={};try{p=JSON.parse(localStorage.getItem(PIGGY_KEY)||"{}")||{};}catch(e){}
+    var logs=Array.isArray(p.logs)?p.logs:[];
+    return logs.reduce(function(a,r){return piggyMonthOf(r)===m?a+num(r.amount):a},0);
+  }
   function reserveForMonth(m){return S.reserve.reduce(function(a,r){return Number(r[0])===m?a+num(r[1]):a},0)}
   function calc(){
-    var inc=num(S.income),fx=sum("fixed"),reg=num(S.reg),al=sum("alloc"),sv=sum("save"),sm=sheetMonth(),rv=reserveForMonth(sm);
-    var avail=inc-fx-reg,left=avail-al-sv-rv;
+    var inc=num(S.income),fx=sum("fixed"),reg=num(S.reg),al=sum("alloc"),sv=sum("save"),sm=sheetMonth(),rv=reserveForMonth(sm),pg=piggyForMonth(sm);
+    var avail=inc-fx-reg,left=avail-al-sv-rv-pg;
     $("fixedTotal").textContent=fmt(fx);
     $("allocTotal").textContent=fmt(al);
     $("saveTotal").textContent=fmt(sv);
@@ -243,7 +253,7 @@ input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appear
     if(t.id==="piggyAdd"){
       var amount=num($("piggyAmount").value);if(!amount)return;
       var p={};try{p=JSON.parse(localStorage.getItem(PIGGY_KEY)||"{}")||{};}catch(e){}
-      p.total=(+p.total||0)+amount;p.logs=Array.isArray(p.logs)?p.logs:[];p.logs.unshift({date:new Date().toLocaleDateString("zh-TW"),amount:amount,total:p.total});
+      p.total=(+p.total||0)+amount;p.logs=Array.isArray(p.logs)?p.logs:[];p.logs.unshift({date:new Date().toLocaleDateString("zh-TW"),month:sheetMonth(),amount:amount,total:p.total});
       try{localStorage.setItem(PIGGY_KEY,JSON.stringify(p));}catch(e){}
       $("piggyAmount").value="";renderPiggy();return;
     }
@@ -261,7 +271,7 @@ input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appear
   document.addEventListener("focusout",function(e){var t=e.target;if(t.dataset&&t.dataset.k==="reserve"&&t.dataset.j==="0"&&(!Number.isInteger(Number(t.value))||Number(t.value)<1||Number(t.value)>12)){t.setCustomValidity("");t.value=S.reserve[t.dataset.i][0]||currentMonthLabel;}});
   function renderFundReport(){var h=fundHistory(),year=today.getFullYear(),rows=[],sumYear=0,carry=num(localStorage.getItem(FUND_CARRY_KEY)||0),field=$("fundCarry");if(document.activeElement!==field)field.value=carry||"";for(var m=1;m<=12;m++){var key=year+"-"+String(m).padStart(2,"0"),v=num(h[key]);sumYear+=v;rows.push("<tr><td>"+m+" 月</td><td>"+fmt(v)+"</td></tr>");}$("fundReport").innerHTML="<table><thead><tr><th>月份</th><th>平準金額</th></tr></thead><tbody>"+rows.join("")+"</tbody></table>";$("fundGrandTotal").textContent=year+" 年新增累積 $ "+fmt(sumYear)+"　｜　截至去年 $ "+fmt(carry)+"　｜　目前累計 $ "+fmt(carry+sumYear);}
   $("fundCarry").addEventListener("input",function(){var v=this.value===""?0:Number(this.value);if(!isFinite(v)||v<0)return;try{localStorage.setItem(FUND_CARRY_KEY,String(v));}catch(e){}renderFundReport();});
-  function renderPiggy(){var p={};try{p=JSON.parse(localStorage.getItem(PIGGY_KEY)||"{}")||{};}catch(e){}$("piggyTotal").textContent=fmt(+p.total||0);var logs=Array.isArray(p.logs)?p.logs:[];$("piggyLog").textContent=logs.length?logs.slice(0,5).map(function(r){return r.date+"　"+(r.amount>=0?"+":"")+fmt(r.amount)+"　餘額 "+fmt(r.total);}).join("\n"):"尚無存入紀錄";$("piggyLog").style.whiteSpace="pre-line";}
+  function renderPiggy(){var p={};try{p=JSON.parse(localStorage.getItem(PIGGY_KEY)||"{}")||{};}catch(e){}$("piggyTotal").textContent=fmt(+p.total||0);var logs=Array.isArray(p.logs)?p.logs:[];$("piggyLog").textContent=logs.length?logs.slice(0,5).map(function(r){return r.date+"　"+(r.amount>=0?"+":"")+fmt(r.amount)+"　餘額 "+fmt(r.total);}).join("\n"):"尚無存入紀錄";$("piggyLog").style.whiteSpace="pre-line";calc();}
   renderFundReport();renderPiggy();
 })();
 </script>

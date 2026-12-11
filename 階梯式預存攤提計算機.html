@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>階梯式預存攤提計算機</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'Inter', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          },
+          colors: {
+            slateDark: '#131922',
+            cardDark: '#1c2431',
+            cardBorder: '#2e3a4d',
+            goldAccent: '#e2b949',
+            goldHover: '#cfa536',
+            amberGlow: '#f59e0b'
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #131922;
+      color: #f1f5f9;
+      background-image:
+        radial-gradient(circle at 15% 15%, rgba(226, 185, 73, 0.04) 0%, transparent 40%),
+        linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+      background-size: 100% 100%, 24px 24px, 24px 24px;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #131922;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+    input[type="month"]::-webkit-calendar-picker-indicator {
+      filter: invert(1);
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased pb-14">
+
+  <!-- 頂部導覽列 -->
+  <header class="bg-cardDark/90 backdrop-blur-md border-b border-cardBorder sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-goldAccent to-amber-500 text-slate-950 flex items-center justify-center font-bold text-lg shadow-md">
+          攤
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold text-white tracking-wide">階梯式預存攤提計算機</h1>
+          <p class="text-xs text-slate-400">自由輸入未來目標月份與金額，自動試算每月階梯式分攤額度</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="requestClearAll()"
+          class="px-3.5 py-2 text-xs sm:text-sm rounded-xl bg-rose-950/70 hover:bg-rose-900/90 text-rose-200 transition border border-rose-700/50 flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+          清空全部
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 自訂通知提示框 (取代 alert) -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+    <div id="toastBox" class="bg-emerald-600 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium border border-emerald-400/30">
+      <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+      <span id="toastMsg">操作成功</span>
+    </div>
+  </div>
+
+  <!-- 自訂確認對話框 (取代 confirm) -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+    <div class="bg-cardDark border border-cardBorder rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center gap-2.5 text-amber-400 font-bold text-base">
+        <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+        <span>確認清空全部項目？</span>
+      </div>
+      <p class="text-sm text-slate-300 leading-relaxed">
+        這將會清除所有已新增的預存項目與目前可分配預算設定，並恢復為空白初始狀態。
+      </p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeConfirmModal()" class="px-4 py-2 rounded-xl text-sm bg-slate-800 hover:bg-slate-700 text-slate-300 transition">
+          取消
+        </button>
+        <button onclick="confirmClearAll()" class="px-4 py-2 rounded-xl text-sm bg-rose-600 hover:bg-rose-500 text-white font-semibold transition">
+          確定清空
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <main class="max-w-6xl mx-auto px-4 pt-6 space-y-6">
+
+    <!-- 基準設定與總覽卡片 -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <!-- 起始月份與預算連動設定 -->
+      <div class="lg:col-span-5 bg-cardDark rounded-2xl border border-cardBorder overflow-hidden shadow-lg flex flex-col justify-between">
+        <div class="bg-gradient-to-r from-goldAccent to-amber-400 text-slate-950 px-4 py-2 font-bold text-sm flex items-center justify-between">
+          <span>⚙️ 基準時間與預算上限設定</span>
+          <span class="text-[11px] font-semibold bg-slate-950/15 px-2 py-0.5 rounded">自動儲存</span>
+        </div>
+        <div class="p-4 space-y-3.5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">起始預存月份（起算點）</label>
+              <input type="month" id="startMonth" value="2026-12" onchange="handleSettingsChange()"
+                class="w-full bg-slateDark border border-slate-600 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-goldAccent" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">目前可分配預算上限（選填）</label>
+              <input type="number" id="monthlyPool" value="" min="0" step="1" placeholder="選填，例如：20000" oninput="handleSettingsChange()"
+                class="w-full bg-slateDark border border-slate-600 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-goldAccent" />
+            </div>
+          </div>
+          <p class="text-xs text-slate-400 leading-relaxed bg-slateDark/80 p-2.5 rounded-xl border border-slate-800">
+            💡 <strong class="text-slate-300">攤提公式：</strong>含起始月與目標月。例如起始 <code class="text-goldAccent">2026-12</code>、目標 <code class="text-goldAccent">2027-02</code>，共攤提 <strong>3 個月</strong>。若填寫可分配預算上限，系統會自動計算每月剩餘可存入「存錢筒」的餘額。
+          </p>
+        </div>
+      </div>
+
+      <!-- 總計數據儀表板 -->
+      <div class="lg:col-span-7 bg-cardDark rounded-2xl border border-cardBorder overflow-hidden shadow-lg flex flex-col justify-between">
+        <div class="bg-gradient-to-r from-goldAccent to-amber-400 text-slate-950 px-4 py-2 font-bold text-sm flex items-center justify-between">
+          <span>📊 預存計畫總覽</span>
+          <span id="planSpanLabel" class="text-xs font-semibold">尚未建立時程</span>
+        </div>
+        <div class="p-4 grid grid-cols-2 sm:grid-cols-3 gap-3 my-auto">
+          <div class="bg-slateDark/90 p-3.5 rounded-xl border border-slate-800">
+            <div class="text-xs text-slate-400 mb-1">未來支出總金額</div>
+            <div id="statTotalAmount" class="text-xl sm:text-2xl font-bold text-goldAccent font-mono">$0</div>
+            <div id="statItemCount" class="text-xs text-slate-400 mt-1">共 0 筆項目</div>
+          </div>
+          <div class="bg-slateDark/90 p-3.5 rounded-xl border border-slate-800">
+            <div class="text-xs text-slate-400 mb-1">首月（起始月）需預存</div>
+            <div id="statFirstMonth" class="text-xl sm:text-2xl font-bold text-emerald-400 font-mono">$0</div>
+            <div class="text-xs text-slate-400 mt-1">最高峰攤提期</div>
+          </div>
+          <div class="col-span-2 sm:col-span-1 bg-slateDark/90 p-3.5 rounded-xl border border-slate-800">
+            <div class="text-xs text-slate-400 mb-1">總跨度月數</div>
+            <div id="statTotalMonths" class="text-xl sm:text-2xl font-bold text-amber-300 font-mono">0 個月</div>
+            <div id="statAvgMonthly" class="text-xs text-slate-400 mt-1">平均每月 $0</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 新增支出項目表單 -->
+    <section class="bg-cardDark rounded-2xl border border-cardBorder overflow-hidden shadow-lg">
+      <div class="bg-gradient-to-r from-goldAccent to-amber-400 text-slate-950 px-4 py-2 font-bold text-sm flex flex-wrap items-center justify-between gap-2">
+        <span>➕ 新增預存支出項目</span>
+        <span class="text-xs font-medium">支援自訂任意類別或快速點選標籤</span>
+      </div>
+
+      <form id="addItemForm" onsubmit="addItem(event)" class="p-4 space-y-3.5">
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
+          <!-- 類別標籤（可自由輸入 + 快速點擊） -->
+          <div class="sm:col-span-3">
+            <label class="block text-xs text-slate-400 mb-1">類別標籤（可自訂輸入）</label>
+            <input type="text" id="itemCategory" required placeholder="例如：學費、證照、旅遊"
+              class="w-full bg-slateDark border border-slate-600 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-goldAccent" />
+            <div class="flex flex-wrap gap-1.5 mt-2">
+              <button type="button" onclick="setCategory('學費')" class="text-[11px] px-2 py-0.5 rounded-md bg-slate-800 hover:bg-goldAccent hover:text-slate-950 text-slate-300 border border-slate-700 transition">學費</button>
+              <button type="button" onclick="setCategory('住宿費')" class="text-[11px] px-2 py-0.5 rounded-md bg-slate-800 hover:bg-goldAccent hover:text-slate-950 text-slate-300 border border-slate-700 transition">住宿費</button>
+              <button type="button" onclick="setCategory('教科書')" class="text-[11px] px-2 py-0.5 rounded-md bg-slate-800 hover:bg-goldAccent hover:text-slate-950 text-slate-300 border border-slate-700 transition">教科書</button>
+              <button type="button" onclick="setCategory('證照')" class="text-[11px] px-2 py-0.5 rounded-md bg-slate-800 hover:bg-goldAccent hover:text-slate-950 text-slate-300 border border-slate-700 transition">證照</button>
+              <button type="button" onclick="setCategory('其他')" class="text-[11px] px-2 py-0.5 rounded-md bg-slate-800 hover:bg-goldAccent hover:text-slate-950 text-slate-300 border border-slate-700 transition">其他</button>
+            </div>
+          </div>
+
+          <!-- 項目名稱 -->
+          <div class="sm:col-span-3">
+            <label class="block text-xs text-slate-400 mb-1">項目名稱</label>
+            <input type="text" id="itemName" required placeholder="例如：高業證照、上學期學費"
+              class="w-full bg-slateDark border border-slate-600 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-goldAccent" />
+          </div>
+
+          <!-- 目標支出月份 -->
+          <div class="sm:col-span-2">
+            <label class="block text-xs text-slate-400 mb-1">目標支出月份</label>
+            <input type="month" id="itemMonth" required oninput="updateLivePreview()"
+              class="w-full bg-slateDark border border-slate-600 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-goldAccent" />
+          </div>
+
+          <!-- 支出金額 -->
+          <div class="sm:col-span-2">
+            <label class="block text-xs text-slate-400 mb-1">支出金額 (元)</label>
+            <input type="number" id="itemAmount" required min="1" step="1" placeholder="輸入金額" oninput="updateLivePreview()"
+              class="w-full bg-slateDark border border-slate-600 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-goldAccent" />
+          </div>
+
+          <!-- 送出按鈕 -->
+          <div class="sm:col-span-2 sm:pt-5">
+            <button type="submit" id="submitBtn"
+              class="w-full bg-gradient-to-r from-goldAccent to-amber-500 hover:from-goldHover hover:to-amber-400 text-slate-950 font-bold py-2.5 px-4 rounded-xl text-sm transition shadow-md active:scale-95">
+              加入攤提
+            </button>
+          </div>
+        </div>
+
+        <!-- 即時預覽提示列 -->
+        <div id="livePreviewBar" class="rounded-xl px-3.5 py-2.5 text-xs sm:text-sm bg-slateDark/90 border border-slate-800 text-slate-400 flex items-center gap-2">
+          <span class="text-goldAccent">✨</span>
+          <span id="livePreviewText">請選擇「目標支出月份」並輸入「支出金額」，系統將即時試算每月需存金額。</span>
+        </div>
+      </form>
+    </section>
+
+    <!-- 雙欄主內容：左側支出項目清單 / 右側每月預算總覽 -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- 左側：已設定的支出項目列表 (佔 5 欄) -->
+      <section class="lg:col-span-5 bg-cardDark rounded-2xl border border-cardBorder overflow-hidden shadow-lg">
+        <div class="bg-gradient-to-r from-goldAccent to-amber-400 text-slate-950 px-4 py-2 font-bold text-sm flex items-center justify-between">
+          <span>📋 支出項目清單</span>
+          <span id="listCountBadge" class="text-xs font-semibold">0 筆</span>
+        </div>
+        <div id="itemsListContainer" class="p-3.5 space-y-2.5 max-h-[700px] overflow-y-auto">
+          <!-- 動態產生項目卡片或空白引導 -->
+        </div>
+      </section>
+
+      <!-- 右側：逐月預存預算總覽表 (佔 7 欄) -->
+      <section class="lg:col-span-7 bg-cardDark rounded-2xl border border-cardBorder overflow-hidden shadow-lg">
+        <div class="bg-gradient-to-r from-goldAccent to-amber-400 text-slate-950 px-4 py-2 font-bold text-sm flex flex-wrap items-center justify-between gap-2">
+          <span>📅 每月預算總覽與攤提明細</span>
+          <button onclick="copyAllSchedule()"
+            class="bg-slate-950 hover:bg-slate-800 text-goldAccent text-xs font-semibold px-3 py-1 rounded-lg transition flex items-center gap-1.5 shadow">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
+            一鍵複製文字報表
+          </button>
+        </div>
+
+        <div id="monthlyScheduleContainer" class="p-4 space-y-4">
+          <!-- 動態產生逐月卡片或空白引導 -->
+        </div>
+      </section>
+
+    </div>
+
+  </main>
+
+  <script>
+    // 獨立的 LocalStorage Key，確保完全不受舊版預設資料影響
+    const STORAGE_KEY_ITEMS = 'clean_amortization_items_v1';
+    const STORAGE_KEY_SETTINGS = 'clean_amortization_settings_v1';
+
+    let items = [];
+    let settings = {
+      startMonth: '2026-12',
+      monthlyPool: null // 預設空白
+    };
+
+    // 初始化：完全不載入任何範例或預設項目
+    function init() {
+      try {
+        const savedSettings = localStorage.getItem(STORAGE_KEY_SETTINGS);
+        if (savedSettings) {
+          settings = JSON.parse(savedSettings);
+        }
+        document.getElementById('startMonth').value = settings.startMonth || '2026-12';
+        document.getElementById('monthlyPool').value =
+          settings.monthlyPool !== null && settings.monthlyPool !== undefined ? settings.monthlyPool : '';
+
+        const savedItems = localStorage.getItem(STORAGE_KEY_ITEMS);
+        if (savedItems) {
+          items = JSON.parse(savedItems);
+        } else {
+          items = [];
+        }
+      } catch (e) {
+        items = [];
+      }
+      updateLivePreview();
+      renderAll();
+    }
+
+    function saveData() {
+      try {
+        localStorage.setItem(STORAGE_KEY_ITEMS, JSON.stringify(items));
+        localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
+      } catch (e) {
+        console.error('儲存資料失敗', e);
+      }
+    }
+
+    function showToast(msg, isError = false) {
+      const toast = document.getElementById('toast');
+      const box = document.getElementById('toastBox');
+      document.getElementById('toastMsg').textContent = msg;
+
+      if (isError) {
+        box.className = 'bg-rose-600 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium border border-rose-400/30';
+      } else {
+        box.className = 'bg-emerald-600 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2 text-sm font-medium border border-emerald-400/30';
+      }
+
+      toast.classList.remove('translate-y-20', 'opacity-0');
+      setTimeout(() => {
+        toast.classList.add('translate-y-20', 'opacity-0');
+      }, 2600);
+    }
+
+    // 計算攤提月數 = (目標年 - 起始年) * 12 + (目標月 - 起始月) + 1
+    function calculateMonthsDiff(startStr, targetStr) {
+      if (!startStr || !targetStr) return null;
+      const [sY, sM] = startStr.split('-').map(Number);
+      const [tY, tM] = targetStr.split('-').map(Number);
+      return (tY - sY) * 12 + (tM - sM) + 1;
+    }
+
+    // 產生從 startStr 到 endStr 的所有 YYYY-MM 陣列
+    function generateMonthRange(startStr, endStr) {
+      const [sY, sM] = startStr.split('-').map(Number);
+      const [eY, eM] = endStr.split('-').map(Number);
+      const result = [];
+      let curY = sY;
+      let curM = sM;
+      while (curY < eY || (curY === eY && curM <= eM)) {
+        result.push(`${curY}-${String(curM).padStart(2, '0')}`);
+        curM++;
+        if (curM > 12) {
+          curM = 1;
+          curY++;
+        }
+      }
+      return result;
+    }
+
+    function setCategory(catName) {
+      document.getElementById('itemCategory').value = catName;
+    }
+
+    function handleSettingsChange() {
+      const startVal = document.getElementById('startMonth').value;
+      const poolVal = document.getElementById('monthlyPool').value;
+      if (startVal) settings.startMonth = startVal;
+      settings.monthlyPool = poolVal === '' ? null : Number(poolVal);
+      saveData();
+      updateLivePreview();
+      renderAll();
+    }
+
+    // 即時預覽：輸入目標月份與金額時顯示「將攤提 X 個月，每月需存 $Y」
+    function updateLivePreview() {
+      const previewBar = document.getElementById('livePreviewBar');
+      const previewText = document.getElementById('livePreviewText');
+      const startMonth = settings.startMonth;
+      const targetMonth = document.getElementById('itemMonth').value;
+      const amountVal = Number(document.getElementById('itemAmount').value);
+
+      if (!targetMonth && (!amountVal || amountVal <= 0)) {
+        previewBar.className = 'rounded-xl px-3.5 py-2.5 text-xs sm:text-sm bg-slateDark/90 border border-slate-800 text-slate-400 flex items-center gap-2';
+        previewText.innerHTML = '請選擇「目標支出月份」並輸入「支出金額」，系統將即時試算每月需存金額。';
+        return;
+      }
+
+      if (targetMonth) {
+        const monthsDiff = calculateMonthsDiff(startMonth, targetMonth);
+        if (monthsDiff < 1) {
+          previewBar.className = 'rounded-xl px-3.5 py-2.5 text-xs sm:text-sm bg-rose-950/60 border border-rose-700/60 text-rose-200 flex items-center gap-2';
+          previewText.innerHTML = `⚠️ 目標支出月份（<strong>${targetMonth}</strong>）不可早於起始預存月份（<strong>${startMonth}</strong>）。`;
+          return;
+        }
+
+        if (amountVal > 0) {
+          const monthlyCost = Math.ceil(amountVal / monthsDiff);
+          previewBar.className = 'rounded-xl px-3.5 py-2.5 text-xs sm:text-sm bg-amber-950/40 border border-goldAccent/50 text-amber-100 flex items-center gap-2';
+          previewText.innerHTML = `試算結果：自 <strong>${startMonth}</strong> 至 <strong>${targetMonth}</strong> 將攤提 <strong class="text-goldAccent font-mono text-base">${monthsDiff}</strong> 個月，每月需存 <strong class="text-emerald-400 font-mono text-base">$${monthlyCost.toLocaleString()}</strong>`;
+        } else {
+          previewBar.className = 'rounded-xl px-3.5 py-2.5 text-xs sm:text-sm bg-slateDark/90 border border-slate-700 text-slate-300 flex items-center gap-2';
+          previewText.innerHTML = `已選擇目標月份 <strong>${targetMonth}</strong>（共計 <strong>${monthsDiff}</strong> 個月），請輸入支出金額以計算每月攤提額。`;
+        }
+      }
+    }
+
+    function addItem(e) {
+      e.preventDefault();
+      const category = document.getElementById('itemCategory').value.trim() || '未分類';
+      const name = document.getElementById('itemName').value.trim();
+      const targetMonth = document.getElementById('itemMonth').value;
+      const amount = Number(document.getElementById('itemAmount').value);
+
+      if (!name || !targetMonth || amount <= 0) return;
+
+      const monthsDiff = calculateMonthsDiff(settings.startMonth, targetMonth);
+      if (monthsDiff < 1) {
+        showToast(`目標月份 (${targetMonth}) 不可早於起始月份 (${settings.startMonth})`, true);
+        return;
+      }
+
+      items.push({
+        id: Date.now().toString(),
+        category,
+        name,
+        targetMonth,
+        amount
+      });
+
+      document.getElementById('itemName').value = '';
+      document.getElementById('itemAmount').value = '';
+      saveData();
+      updateLivePreview();
+      renderAll();
+      showToast(`已加入「${name}」`);
+    }
+
+    function deleteItem(id) {
+      items = items.filter(item => item.id !== id);
+      saveData();
+      renderAll();
+      showToast('已移除該項目');
+    }
+
+    function requestClearAll() {
+      if (items.length === 0 && (settings.monthlyPool === null || settings.monthlyPool === '')) {
+        showToast('目前已經是空白狀態');
+        return;
+      }
+      const modal = document.getElementById('confirmModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeConfirmModal() {
+      const modal = document.getElementById('confirmModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function confirmClearAll() {
+      items = [];
+      settings.monthlyPool = null;
+      document.getElementById('monthlyPool').value = '';
+      saveData();
+      closeConfirmModal();
+      updateLivePreview();
+      renderAll();
+      showToast('已清空所有預存項目');
+    }
+
+    // 根據類別名稱產生一致的柔和徽章樣式
+    function getCategoryBadgeStyle(cat) {
+      const presets = {
+        '學費': 'bg-sky-500/20 text-sky-300 border-sky-500/40',
+        '住宿費': 'bg-purple-500/20 text-purple-300 border-purple-500/40',
+        '教科書': 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+        '證照': 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+        '其他': 'bg-slate-500/20 text-slate-300 border-slate-500/40'
+      };
+      if (presets[cat]) return presets[cat];
+      return 'bg-goldAccent/20 text-goldAccent border-goldAccent/40';
+    }
+
+    // 核心渲染與計算
+    function renderAll() {
+      const startMonth = settings.startMonth;
+      const sortedItems = [...items].sort((a, b) => a.targetMonth.localeCompare(b.targetMonth));
+
+      document.getElementById('listCountBadge').textContent = `${sortedItems.length} 筆`;
+
+      // 1. 渲染左側支出項目清單
+      const listContainer = document.getElementById('itemsListContainer');
+      if (sortedItems.length === 0) {
+        listContainer.innerHTML = `
+          <div class="text-center py-14 px-4 border border-dashed border-slate-700/80 rounded-xl bg-slateDark/40">
+            <div class="w-11 h-11 rounded-full bg-slate-800/80 text-goldAccent flex items-center justify-center mx-auto mb-3">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
+            </div>
+            <p class="text-sm font-medium text-slate-300">尚未新增任何預存項目，請在上方輸入</p>
+            <p class="text-xs text-slate-500 mt-1">輸入項目名稱、目標月份與金額後即可自動攤提</p>
+          </div>
+        `;
+      } else {
+        listContainer.innerHTML = sortedItems.map(item => {
+          const rawDiff = calculateMonthsDiff(startMonth, item.targetMonth);
+          const isBeforeStart = rawDiff < 1;
+          const monthsCount = isBeforeStart ? 1 : rawDiff;
+          const monthlyCost = Math.ceil(item.amount / monthsCount);
+
+          return `
+            <div class="bg-slateDark/90 border border-slate-800 hover:border-slate-600 rounded-xl p-3.5 flex items-center justify-between gap-3 transition">
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-2 mb-1.5">
+                  <span class="text-[11px] px-2 py-0.5 rounded-md border font-medium ${getCategoryBadgeStyle(item.category)}">
+                    ${item.category}
+                  </span>
+                  <span class="text-xs font-mono text-goldAccent font-semibold">${item.targetMonth}</span>
+                  ${isBeforeStart
+                    ? `<span class="text-[11px] text-rose-300 bg-rose-950/80 border border-rose-700/50 px-1.5 py-0.5 rounded">早於起始月</span>`
+                    : `<span class="text-[11px] text-slate-400 bg-slate-800 px-1.5 py-0.5 rounded">攤提 ${monthsCount} 個月</span>`
+                  }
+                </div>
+                <div class="text-sm font-semibold text-white truncate">${item.name}</div>
+                <div class="text-xs text-slate-400 mt-1 font-mono">
+                  總額 $${item.amount.toLocaleString()} → <span class="text-emerald-400 font-bold">每月 $${monthlyCost.toLocaleString()}</span>
+                </div>
+              </div>
+              <button onclick="deleteItem('${item.id}')" title="刪除此項目"
+                class="p-2 text-slate-400 hover:text-rose-400 hover:bg-rose-950/60 rounded-lg transition shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+              </button>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // 2. 渲染右側每月預算總覽
+      const scheduleContainer = document.getElementById('monthlyScheduleContainer');
+      if (sortedItems.length === 0) {
+        document.getElementById('statTotalAmount').textContent = '$0';
+        document.getElementById('statItemCount').textContent = '共 0 筆項目';
+        document.getElementById('statFirstMonth').textContent = '$0';
+        document.getElementById('statTotalMonths').textContent = '0 個月';
+        document.getElementById('statAvgMonthly').textContent = '平均每月 $0';
+        document.getElementById('planSpanLabel').textContent = '尚未建立時程';
+
+        scheduleContainer.innerHTML = `
+          <div class="text-center py-16 px-4 border border-dashed border-slate-700/80 rounded-xl bg-slateDark/40">
+            <p class="text-sm font-medium text-slate-300">目前尚無可試算的月份排程</p>
+            <p class="text-xs text-slate-500 mt-1">新增第一筆預存支出後，這裡將自動生成逐月類別加總與存錢筒餘額明細</p>
+          </div>
+        `;
+        window.__latestScheduleData = [];
+        return;
+      }
+
+      // 找出最晚目標月份與總金額
+      let maxMonth = startMonth;
+      let totalExpense = 0;
+      sortedItems.forEach(item => {
+        if (item.targetMonth > maxMonth) maxMonth = item.targetMonth;
+        totalExpense += item.amount;
+      });
+
+      const monthsList = generateMonthRange(startMonth, maxMonth);
+
+      // 收集所有出現過的類別（保留使用者輸入的順序）
+      const allCategories = [];
+      sortedItems.forEach(it => {
+        if (!allCategories.includes(it.category)) {
+          allCategories.push(it.category);
+        }
+      });
+
+      // 計算每個項目的有效攤提參數
+      const enrichedItems = sortedItems.map(item => {
+        const effectiveTarget = item.targetMonth < startMonth ? startMonth : item.targetMonth;
+        const monthsCount = calculateMonthsDiff(startMonth, effectiveTarget);
+        const monthlyCost = Math.ceil(item.amount / monthsCount);
+        return {
+          ...item,
+          effectiveTarget,
+          monthsCount,
+          monthlyCost
+        };
+      });
+
+      // 逐月彙總（每個項目在目標支出月份之後的月份自動停止扣款）
+      const monthlyBreakdown = monthsList.map(m => {
+        const activeItems = enrichedItems.filter(it => m <= it.effectiveTarget);
+        const dueItems = enrichedItems.filter(it => m === it.effectiveTarget);
+
+        const catSums = {};
+        allCategories.forEach(c => { catSums[c] = 0; });
+
+        let monthTotal = 0;
+        activeItems.forEach(it => {
+          monthTotal += it.monthlyCost;
+          catSums[it.category] = (catSums[it.category] || 0) + it.monthlyCost;
+        });
+
+        return {
+          month: m,
+          monthTotal,
+          catSums,
+          allCategories,
+          activeItems,
+          dueItems
+        };
+      });
+
+      window.__latestScheduleData = monthlyBreakdown;
+
+      // 更新頂部儀表板統計
+      const firstMonthTotal = monthlyBreakdown.length > 0 ? monthlyBreakdown[0].monthTotal : 0;
+      const avgMonthly = Math.round(totalExpense / monthsList.length);
+
+      document.getElementById('planSpanLabel').textContent = `${startMonth} ~ ${maxMonth}`;
+      document.getElementById('statTotalAmount').textContent = `$${totalExpense.toLocaleString()}`;
+      document.getElementById('statItemCount').textContent = `共 ${sortedItems.length} 筆項目`;
+      document.getElementById('statFirstMonth').textContent = `$${firstMonthTotal.toLocaleString()}`;
+      document.getElementById('statTotalMonths').textContent = `${monthsList.length} 個月`;
+      document.getElementById('statAvgMonthly').textContent = `平均每月 $${avgMonthly.toLocaleString()}`;
+
+      // 渲染逐月卡片
+      const hasPool = settings.monthlyPool !== null && !isNaN(settings.monthlyPool) && settings.monthlyPool > 0;
+
+      scheduleContainer.innerHTML = monthlyBreakdown.map((data, idx) => {
+        const remainingForPiggy = hasPool ? (settings.monthlyPool - data.monthTotal) : null;
+
+        return `
+          <div class="bg-slateDark border ${idx === 0 ? 'border-goldAccent/80 ring-1 ring-goldAccent/30' : 'border-slate-800'} rounded-xl overflow-hidden shadow-md">
+            <!-- 月份標題列 -->
+            <div class="bg-slate-800/80 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/70">
+              <div class="flex items-center gap-2">
+                <span class="font-mono font-bold text-base text-goldAccent">${data.month}</span>
+                ${idx === 0 ? '<span class="text-[11px] bg-goldAccent text-slate-950 font-bold px-2 py-0.5 rounded">起始首月</span>' : ''}
+                <span class="text-xs text-slate-400">(${data.activeItems.length} 項攤提中)</span>
+              </div>
+              <div class="text-right">
+                <span class="text-xs text-slate-400 mr-1.5">當月總預存金額</span>
+                <span class="font-mono font-bold text-lg text-white">$${data.monthTotal.toLocaleString()}</span>
+              </div>
+            </div>
+
+            <!-- 卡片內容區 -->
+            <div class="p-3.5 space-y-3">
+              <!-- 當月各類別加總金額 -->
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                ${data.allCategories.map(cat => {
+                  const val = data.catSums[cat] || 0;
+                  return `
+                    <div class="bg-cardDark border border-slate-800 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
+                      <span class="text-xs text-slate-300 truncate">${cat}</span>
+                      <span class="font-mono font-bold text-sm shrink-0 ${val > 0 ? 'text-goldAccent' : 'text-slate-600'}">
+                        $${val.toLocaleString()}
+                      </span>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+
+              <!-- 剩餘可存錢筒金額（僅在設定了可分配預算上限時顯示） -->
+              ${hasPool ? `
+                <div class="flex items-center justify-between text-xs px-3 py-2 rounded-lg ${remainingForPiggy >= 0 ? 'bg-emerald-950/50 border border-emerald-700/40 text-emerald-300' : 'bg-rose-950/60 border border-rose-700/50 text-rose-300'}">
+                  <span>剩餘可存錢筒金額（上限 $${settings.monthlyPool.toLocaleString()}）：</span>
+                  <span class="font-mono font-bold text-sm">${remainingForPiggy >= 0 ? '$' + remainingForPiggy.toLocaleString() : '超支 $' + Math.abs(remainingForPiggy).toLocaleString()}</span>
+                </div>
+              ` : ''}
+
+              <!-- 當月到期支付提示 -->
+              ${data.dueItems.length > 0 ? `
+                <div class="bg-amber-950/40 border border-amber-600/40 rounded-lg px-3 py-2 text-xs text-amber-200 flex flex-wrap items-center gap-1.5">
+                  <span class="font-bold text-amber-400">🔔 本月到期支付（下月起停止扣款）：</span>
+                  ${data.dueItems.map(d => `<span class="bg-amber-900/60 border border-amber-700/40 px-2 py-0.5 rounded font-medium">${d.name} ($${d.amount.toLocaleString()})</span>`).join('')}
+                </div>
+              ` : ''}
+
+              <!-- 展開/收合當月明細項目 -->
+              <details class="group">
+                <summary class="text-xs text-slate-400 hover:text-slate-200 cursor-pointer select-none flex items-center gap-1 pt-0.5">
+                  <span>查看當月攤提組成明細</span>
+                  <svg class="w-3.5 h-3.5 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                </summary>
+                <div class="mt-2 pt-2 border-t border-slate-800/80 grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
+                  ${data.activeItems.map(it => `
+                    <div class="flex items-center justify-between text-slate-300 bg-cardDark/70 px-2.5 py-1.5 rounded border border-slate-800/60">
+                      <span class="truncate pr-2">[${it.category}] ${it.name} <span class="text-slate-500">(${it.targetMonth}到期)</span></span>
+                      <span class="font-mono text-emerald-400 font-semibold shrink-0">$${it.monthlyCost.toLocaleString()}</span>
+                    </div>
+                  `).join('')}
+                </div>
+              </details>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // 一鍵複製文字報表（使用相容性最高的 execCommand）
+    function copyAllSchedule() {
+      const dataList = window.__latestScheduleData || [];
+      if (dataList.length === 0) {
+        showToast('目前沒有可複製的報表資料', true);
+        return;
+      }
+
+      const hasPool = settings.monthlyPool !== null && !isNaN(settings.monthlyPool) && settings.monthlyPool > 0;
+
+      const lines = dataList.map(d => {
+        let block = `【${d.month}】當月總預存金額：$${d.monthTotal.toLocaleString()}\n`;
+        d.allCategories.forEach(cat => {
+          block += `${cat}：$${(d.catSums[cat] || 0).toLocaleString()}\n`;
+        });
+        if (hasPool) {
+          const rem = settings.monthlyPool - d.monthTotal;
+          block += `剩餘可存錢筒金額：$${rem.toLocaleString()}\n`;
+        }
+        if (d.dueItems.length > 0) {
+          block += `※ 本月到期支付：${d.dueItems.map(x => `${x.name}($${x.amount.toLocaleString()})`).join('、')}\n`;
+        }
+        return block.trim();
+      });
+
+      const header = `=== 階梯式預存攤提報表 (${settings.startMonth} 起) ===\n\n`;
+      const finalText = header + lines.join('\n\n----------------------------------------\n\n');
+
+      const textarea = document.createElement('textarea');
+      textarea.value = finalText;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('已複製完整文字報表到剪貼簿！');
+      } catch (err) {
+        showToast('複製失敗，請手動選取複製', true);
+      }
+      document.body.removeChild(textarea);
+    }
+
+    window.onload = init;
+  </script>
+</body>
+</html>

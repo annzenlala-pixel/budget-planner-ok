@@ -78,10 +78,26 @@ input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appear
 .overlay[hidden]{display:none}.dialog{width:min(100%,520px);max-height:90vh;overflow:auto;background:var(--paper);border:3px solid var(--ink);border-radius:18px;padding:16px;box-shadow:6px 6px 0 var(--shadow)}
 .dialog h2{margin:0 0 12px}.dialog table{width:100%;border-collapse:collapse}.dialog th,.dialog td{padding:4px 8px;border-bottom:1px solid var(--grid);text-align:right}.dialog th:first-child,.dialog td:first-child{text-align:left}.dialog-actions{display:flex;justify-content:center;gap:10px;margin-top:14px}
 .piggy .bd{display:grid;gap:8px}.piggy-total{font-size:22px;text-align:center;background:var(--mint);padding:6px;border-radius:8px}.piggy input{max-width:100%}.split>.piggy{margin-top:0;min-width:0}.piggy .row{grid-template-columns:minmax(0,1fr) auto;gap:4px}.piggy .add{padding:0 6px}.piggy .note{overflow-wrap:anywhere}
+.tabs{display:flex;gap:10px;margin:0 0 18px;flex-wrap:wrap}
+.tab{font:inherit;font-size:16px;line-height:34px;padding:0 18px;background:var(--paper);color:var(--ink);border:3px solid var(--ink);border-radius:14px 4px 16px 5px/5px 15px 4px 14px;box-shadow:3px 3px 0 var(--shadow);cursor:pointer}
+.tab.on{background:var(--hl);color:var(--hl-t)}
+.tab:focus-visible{outline:2px dashed var(--ink);outline-offset:3px}
+.io-label{margin:4px 0 6px;color:var(--soft);font-size:14px}
+.btns{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:10px 0 4px}
+.btns .clear{margin:0}
+#jsonText{display:block;width:100%;min-height:240px;resize:vertical;font:13px/20px ui-monospace,Menlo,Consolas,monospace;color:var(--ink);background:transparent;border:2px dashed var(--ink);border-radius:8px;padding:8px;outline:none}
+#jsonText:focus{background:color-mix(in srgb,var(--hl) 20%,transparent)}
+#jsonText::placeholder{color:var(--soft);opacity:.7}
 </style>
 </head>
 <body>
 <main class="sheet">
+  <nav class="tabs" aria-label="頁面切換">
+    <button class="tab on" type="button" data-page="sheet" aria-selected="true">預算表</button>
+    <button class="tab" type="button" data-page="data" aria-selected="false">匯入／匯出 JSON</button>
+  </nav>
+
+  <div id="pageSheet">
   <h1><input id="name" placeholder="本月" aria-label="表格名稱" data-k="name"><span>預算規劃表</span>
     <svg viewBox="0 0 54 54" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="27" cy="27" r="9" fill="#f2c94c"/><path d="M27 4v7M27 43v7M4 27h7M43 27h7M11 11l5 5M38 38l5 5M43 11l-5 5M16 38l-5 5"/></svg>
   </h1>
@@ -144,6 +160,30 @@ input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appear
 <button class="clear" id="clearAll" type="button">清除全部</button>
 <button class="clear" id="fundReportOpen" type="button">查看平準基金每月累積</button>
 <button class="clear" id="piggyReportOpen" type="button">查看存錢筒紀錄</button>
+  </div>
+
+  <div id="pageData" hidden>
+    <section class="box" aria-label="JSON 匯入與匯出">
+      <div class="hd">JSON 匯入／匯出</div>
+      <div class="bd">
+        <p class="note" style="margin:0 0 8px">包含預算表、平準基金與存錢筒的全部資料。</p>
+        <textarea id="jsonText" spellcheck="false" aria-label="JSON 內容" placeholder="匯出的 JSON 會出現在這裡；也可以把 JSON 貼在這裡後按「匯入」。"></textarea>
+        <div class="io-label">匯出</div>
+        <div class="btns">
+          <button class="clear" id="genJSON" type="button">產生 JSON</button>
+          <button class="clear" id="copyJSON" type="button">複製 JSON</button>
+          <button class="clear" id="downloadJSON" type="button">下載 .json</button>
+        </div>
+        <div class="io-label">匯入</div>
+        <div class="btns">
+          <button class="clear" id="pickFile" type="button">上傳 .json 檔案</button>
+          <button class="clear" id="importPaste" type="button">匯入文字內容</button>
+        </div>
+        <input type="file" id="importFile" accept=".json,application/json" hidden>
+      </div>
+    </section>
+    <p class="note" id="ioStatus" role="status" aria-live="polite"></p>
+  </div>
 </main>
 
 <div class="overlay" id="fundOverlay" hidden><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="fundTitle"><h2 id="fundTitle">平準基金每月累積</h2><label for="fundCarry">截至去年的平準基金</label><input id="fundCarry" type="number" min="0" step="any" inputmode="decimal" placeholder="輸入去年底累積金額"><p class="note">每月金額會依平準基金欄位自動彙整。</p><div id="fundReport"></div><p class="result" id="fundGrandTotal"></p><div class="dialog-actions"><button class="clear" id="fundReportClose" type="button">關閉</button></div></section></div>
@@ -283,6 +323,97 @@ input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appear
     $("piggyReportTotal").textContent=fmt(+p.total||0);
     $("piggyReport").textContent=logs.length?logs.map(function(r){return r.date+"　"+(r.amount>=0?"+":"")+fmt(r.amount)+"　餘額 "+fmt(r.total);}).join("\n"):"尚無存入紀錄";
     $("piggyReport").style.whiteSpace="pre-line";calc();}
+  /* ---- 頁面切換 ---- */
+  function showPage(p){
+    $("pageSheet").hidden=p!=="sheet";
+    $("pageData").hidden=p!=="data";
+    document.querySelectorAll(".tab").forEach(function(b){
+      var on=b.dataset.page===p;b.classList.toggle("on",on);b.setAttribute("aria-selected",String(on));
+    });
+    window.scrollTo(0,0);
+  }
+
+  /* ---- JSON 匯出／匯入 ---- */
+  var FORMAT="budget-planner-json";
+  function readJSON(key){try{return JSON.parse(localStorage.getItem(key)||"null");}catch(e){return null;}}
+  function setStatus(msg,bad){var s=$("ioStatus");s.textContent=msg;s.className="note"+(bad?" neg":"");}
+  function buildExport(){
+    return {
+      format:FORMAT,
+      version:1,
+      exportedAt:new Date().toISOString(),
+      sheet:S,
+      fund:fundHistory(),
+      fundCarry:num(localStorage.getItem(FUND_CARRY_KEY)||0),
+      piggy:readJSON(PIGGY_KEY)||{}
+    };
+  }
+  function exportText(){return JSON.stringify(buildExport(),null,2);}
+  function validate(d){
+    if(!d||typeof d!=="object"||Array.isArray(d))return "不是有效的 JSON 物件";
+    if(d.format!==FORMAT)return "檔案格式不符，請使用本預算表匯出的 JSON";
+    if(!d.sheet||typeof d.sheet!=="object")return "缺少 sheet（預算表）資料";
+    var bad=["fixed","alloc","save","reserve"].filter(function(k){return !Array.isArray(d.sheet[k]);});
+    if(bad.length)return "預算表資料缺少欄位：" + bad.join("、");
+    return null;
+  }
+  function importText(text){
+    var d;
+    try{d=JSON.parse(text);}catch(e){return setStatus("JSON 格式錯誤："+e.message,true);}
+    var err=validate(d);
+    if(err)return setStatus(err,true);
+    if(!confirm("匯入會覆蓋目前所有資料，確定要繼續嗎？"))return;
+    try{
+      localStorage.setItem(KEY,JSON.stringify(d.sheet));
+      localStorage.setItem(FUND_KEY,JSON.stringify(d.fund||{}));
+      localStorage.setItem(FUND_CARRY_KEY,String(num(d.fundCarry)));
+      localStorage.setItem(PIGGY_KEY,JSON.stringify(d.piggy||{}));
+    }catch(e){return setStatus("寫入失敗，瀏覽器儲存空間可能不足",true);}
+    location.reload();
+  }
+  function copyText(){
+    var ta=$("jsonText");
+    if(!ta.value){return setStatus("沒有內容可複製，請先按「產生 JSON」",true);}
+    function fallback(){
+      ta.focus();ta.select();ta.setSelectionRange(0,ta.value.length);
+      var ok=false;try{ok=document.execCommand("copy");}catch(e){}
+      setStatus(ok?"已複製到剪貼簿":"無法自動複製，請手動選取文字後複製",!ok);
+    }
+    if(navigator.clipboard&&window.isSecureContext){
+      navigator.clipboard.writeText(ta.value).then(function(){setStatus("已複製到剪貼簿");},fallback);
+    }else fallback();
+  }
+  function downloadJSON(){
+    var text=$("jsonText").value||exportText();
+    var blob=new Blob([text],{type:"application/json"});
+    var url=URL.createObjectURL(blob),a=document.createElement("a");
+    var name=(String(S.name||"").trim()||"預算規劃表")+"-"+new Date().toISOString().slice(0,10)+".json";
+    a.href=url;a.download=name;document.body.appendChild(a);a.click();
+    setTimeout(function(){URL.revokeObjectURL(url);a.remove();},1000);
+    setStatus("已下載 "+name);
+  }
+  $("importFile").addEventListener("change",function(){
+    var f=this.files&&this.files[0],input=this;
+    if(!f)return;
+    var r=new FileReader();
+    r.onload=function(){$("jsonText").value=String(r.result);setStatus("已讀取「"+f.name+"」，確認內容後按「匯入文字內容」");input.value="";};
+    r.onerror=function(){setStatus("讀取檔案失敗",true);};
+    r.readAsText(f);
+  });
+  document.addEventListener("click",function(e){
+    var t=e.target;
+    var p=t.dataset&&t.dataset.page;if(p){showPage(p);return;}
+    if(t.id==="genJSON"){$("jsonText").value=exportText();setStatus("已產生 JSON，可複製或下載");return;}
+    if(t.id==="copyJSON"){if(!$("jsonText").value)$("jsonText").value=exportText();copyText();return;}
+    if(t.id==="downloadJSON"){downloadJSON();return;}
+    if(t.id==="pickFile"){$("importFile").click();return;}
+    if(t.id==="importPaste"){
+      var txt=$("jsonText").value.trim();
+      if(!txt)return setStatus("請先貼上 JSON 或上傳檔案",true);
+      importText(txt);return;
+    }
+  });
+
   renderFundReport();renderPiggy();
 })();
 </script>

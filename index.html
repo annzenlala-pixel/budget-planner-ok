@@ -87,6 +87,9 @@ input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appear
 .btns .clear{margin:0}
 #jsonText{display:block;width:100%;min-height:240px;resize:vertical;font:13px/20px ui-monospace,Menlo,Consolas,monospace;color:var(--ink);background:transparent;border:2px dashed var(--ink);border-radius:8px;padding:8px;outline:none}
 #jsonText:focus{background:color-mix(in srgb,var(--hl) 20%,transparent)}
+.drop{display:block;margin:4px 0 14px;padding:18px 12px;text-align:center;border:3px dashed var(--ink);border-radius:16px 6px 18px 8px/8px 18px 6px 16px;background:color-mix(in srgb,var(--hl) 22%,transparent);cursor:pointer;font-size:16px}
+.drop:hover,.drop:focus-visible,.drop.over{background:color-mix(in srgb,var(--hl) 45%,transparent);outline:none}
+.drop small{display:block;color:var(--soft);font-size:13px}
 #jsonText::placeholder{color:var(--soft);opacity:.7}
 </style>
 </head>
@@ -177,7 +180,7 @@ input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appear
         <div class="io-label">匯入</div>
         <div class="btns">
           <button class="clear" id="pickFile" type="button">上傳 .json 檔案</button>
-          <button class="clear" id="importPaste" type="button">匯入文字內容</button>
+          <button class="clear" id="importPaste" type="button">匯入文字框內的 JSON</button>
         </div>
         <input type="file" id="importFile" accept=".json,application/json" hidden>
       </div>
@@ -357,19 +360,41 @@ input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appear
     if(bad.length)return "預算表資料缺少欄位：" + bad.join("、");
     return null;
   }
+  var armedImportTimer=null;
+  function applyState(sheet){
+    S=Object.assign({name:"",income:"",reg:"",fixed:[],alloc:[],save:[],reserve:[]},sheet);
+    Object.keys(N).forEach(function(k){if(!Array.isArray(S[k]))S[k]=[];while(S[k].length<N[k])S[k].push(k==="fixed"?["","",""]:k==="reserve"?[currentMonthLabel,""]:["",""]);});
+    S.reserve.forEach(function(row){var old=String(row[0]||"").match(/(\d{1,2})\s*月/);var m=old?+old[1]:Number(row[0]);row[0]=Number.isInteger(m)&&m>=1&&m<=12?m:currentMonthLabel;});
+    fundBase={};fundActiveKeys={};
+    var h=fundHistory(),active={};
+    S.reserve.forEach(function(r){var k=fundMonthKey(r[0]);if(k)active[k]=(active[k]||0)+num(r[1]);});
+    Object.keys(h).forEach(function(k){fundBase[k]=num(h[k])-(active[k]||0);});
+    Object.keys(active).forEach(function(k){if(!(k in fundBase))fundBase[k]=0;fundActiveKeys[k]=1;});
+    $("name").value=S.name||"";$("income").value=S.income||"";$("reg").value=S.reg||"";
+    Object.keys(N).forEach(rows);syncFundHistory();calc();renderFundReport();renderPiggy();
+  }
   function importText(text){
     var d;
     try{d=JSON.parse(text);}catch(e){return setStatus("JSON 格式錯誤："+e.message,true);}
     var err=validate(d);
     if(err)return setStatus(err,true);
-    if(!confirm("匯入會覆蓋目前所有資料，確定要繼續嗎？"))return;
+    var btn=$("importPaste");
+    if(!btn.dataset.armed){
+      btn.dataset.armed="1";btn.textContent="再按一次，確定覆蓋目前資料";
+      setStatus("檔案格式正確。再按一次按鈕即會覆蓋目前所有資料（5 秒內有效）");
+      clearTimeout(armedImportTimer);
+      armedImportTimer=setTimeout(function(){delete btn.dataset.armed;btn.textContent="匯入文字框內的 JSON";},5000);
+      return;
+    }
+    delete btn.dataset.armed;clearTimeout(armedImportTimer);btn.textContent="匯入文字框內的 JSON";
     try{
       localStorage.setItem(KEY,JSON.stringify(d.sheet));
       localStorage.setItem(FUND_KEY,JSON.stringify(d.fund||{}));
       localStorage.setItem(FUND_CARRY_KEY,String(num(d.fundCarry)));
       localStorage.setItem(PIGGY_KEY,JSON.stringify(d.piggy||{}));
     }catch(e){return setStatus("寫入失敗，瀏覽器儲存空間可能不足",true);}
-    location.reload();
+    applyState(d.sheet);
+    setStatus("匯入完成！資料已更新");
   }
   function copyText(){
     var ta=$("jsonText");
@@ -392,14 +417,14 @@ input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appear
     setTimeout(function(){URL.revokeObjectURL(url);a.remove();},1000);
     setStatus("已下載 "+name);
   }
-  $("importFile").addEventListener("change",function(){
-    var f=this.files&&this.files[0],input=this;
+  function loadFile(f){
     if(!f)return;
     var r=new FileReader();
-    r.onload=function(){$("jsonText").value=String(r.result);setStatus("已讀取「"+f.name+"」，確認內容後按「匯入文字內容」");input.value="";};
+    r.onload=function(){$("jsonText").value=String(r.result);setStatus("已讀取「"+f.name+"」，確認後按「匯入文字框內的 JSON」");};
     r.onerror=function(){setStatus("讀取檔案失敗",true);};
     r.readAsText(f);
-  });
+  }
+  $("importFile").addEventListener("change",function(){loadFile(this.files&&this.files[0]);this.value="";});
   document.addEventListener("click",function(e){
     var t=e.target;
     var p=t.dataset&&t.dataset.page;if(p){showPage(p);return;}
